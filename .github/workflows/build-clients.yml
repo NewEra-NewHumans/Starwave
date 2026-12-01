@@ -27,11 +27,17 @@ jobs:
         env:
           VITE_SERVER_URL: ${{ github.event.inputs.server_url || vars.STARRIPPLE_SERVER_URL || '' }}
       - run: npm i --no-save electron electron-builder --legacy-peer-deps
-      - run: npx electron-builder --win --config electron-builder.json
+      - run: npx electron-builder --win --config electron-builder.json --publish never
+      - uses: actions/upload-artifact@v6
+        with:
+          name: starripple-windows-portable
+          path: |
+            release/**/*Portable*.exe
+            release/**/*win*.zip
       - uses: actions/upload-artifact@v6
         with:
           name: starripple-windows-installer
-          path: release/**/*.exe
+          path: release/**/*Setup*.exe
 
   build-macos:
     runs-on: macos-latest
@@ -45,7 +51,11 @@ jobs:
         env:
           VITE_SERVER_URL: ${{ github.event.inputs.server_url || vars.STARRIPPLE_SERVER_URL || '' }}
       - run: npm i --no-save electron electron-builder --legacy-peer-deps
-      - run: npx electron-builder --mac --config electron-builder.json
+      - run: npx electron-builder --mac --config electron-builder.json --publish never
+      - uses: actions/upload-artifact@v6
+        with:
+          name: starripple-macos-portable
+          path: release/**/*mac*.zip
       - uses: actions/upload-artifact@v6
         with:
           name: starripple-macos-dmg

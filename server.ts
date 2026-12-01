@@ -706,7 +706,15 @@ async function startServer() {
   );
 
   // Vite dev middleware or static dist serving
-  const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(path.resolve(__dirname, 'dist'));
+  const distDir = path.resolve(__dirname, 'dist');
+  const hasBuiltDist = fs.existsSync(path.join(distDir, 'index.html'));
+  const isCloudRun = Boolean(process.env.K_SERVICE || process.env.K_REVISION);
+  const isProd =
+    hasBuiltDist &&
+    (process.env.NODE_ENV === 'production' ||
+      isCloudRun ||
+      process.env.NODE_ENV !== 'development');
+
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -718,16 +726,27 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }
 
+  wss.on('error', (err) => {
+    console.error('[WebSocket Server Error]', err instanceof Error ? err.message : 'unknown');
+  });
+
+  server.on('error', (err) => {
+    console.error('[HTTP Server Error]', err instanceof Error ? err.message : 'unknown');
+    process.exit(1);
+  });
+
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`StarRipple Server running on http://0.0.0.0:${PORT}`);
+    console.log(`StarRipple Server running on http://0.0.0.0:${PORT} (${isProd ? 'production' : 'development'})`);
   });
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error('[Fatal Startup Error]', err instanceof Error ? err.message : err);
+  process.exit(1);
+});

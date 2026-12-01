@@ -5,6 +5,40 @@ const path = require('path');
 
 const SERVER_URL = process.env.STARRIPPLE_SERVER_URL || '';
 let localStaticServer = null;
+let mainWindow = null;
+
+function configurePortableUserData() {
+  try {
+    const portableEnvDir = process.env.PORTABLE_EXECUTABLE_DIR;
+    if (portableEnvDir && portableEnvDir.trim()) {
+      const dataDir = path.join(portableEnvDir.trim(), 'StarRipple-Data');
+      fs.mkdirSync(dataDir, { recursive: true });
+      fs.accessSync(dataDir, fs.constants.W_OK);
+      app.setPath('userData', dataDir);
+      return true;
+    }
+
+    if ((process.platform === 'win32' || process.platform === 'darwin') && !process.defaultApp) {
+      const execDir =
+        process.platform === 'darwin'
+          ? path.resolve(path.dirname(process.execPath), '../../..')
+          : path.dirname(process.execPath);
+      const markerDataDir = path.join(execDir, 'StarRipple-Data');
+      const markerFile = path.join(execDir, 'portable.txt');
+      if (fs.existsSync(markerDataDir) || fs.existsSync(markerFile)) {
+        fs.mkdirSync(markerDataDir, { recursive: true });
+        fs.accessSync(markerDataDir, fs.constants.W_OK);
+        app.setPath('userData', markerDataDir);
+        return true;
+      }
+    }
+  } catch (err) {
+    console.warn('[Electron Portable] Falling back to default userData:', err?.message || err);
+  }
+  return false;
+}
+
+const isPortableMode = configurePortableUserData();
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -121,6 +155,7 @@ async function createWindow() {
     minHeight: 640,
     title: '星涟 StarRipple',
     backgroundColor: '#0b1222',
+    autoHideMenuBar: true,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -130,6 +165,12 @@ async function createWindow() {
       webviewTag: false,
       allowRunningInsecureContent: false,
     },
+  });
+  mainWindow = win;
+  win.on('closed', () => {
+    if (mainWindow === win) {
+      mainWindow = null;
+    }
   });
 
   const validatedServerUrl = resolveAllowedServerUrl(SERVER_URL);
@@ -164,16 +205,29 @@ ipcMain.handle('starripple:get-platform', () => ({
   platform: process.platform,
   arch: process.arch,
   electron: process.versions.electron,
+  isPortable: isPortableMode,
 }));
 
-app.whenReady().then(() => {
-  createWindow();
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
     }
   });
-});
+
+  app.whenReady().then(() => {
+    createWindow();
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        createWindow();
+      }
+    });
+  });
+}
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {

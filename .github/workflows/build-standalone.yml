@@ -14,6 +14,11 @@ on:
         description: 'Deployed StarRipple Server HTTPS URL (optional, overrides STARRIPPLE_SERVER_URL variable)'
         required: false
         default: ''
+      build_ios:
+        description: 'Also build iOS .xcarchive / unsigned .ipa (requires macOS arm64 runner)'
+        type: boolean
+        required: false
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -98,7 +103,7 @@ jobs:
   build-macos:
     name: Package macOS (.dmg / .zip)
     needs: build-web
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -190,8 +195,9 @@ jobs:
 
   build-ios:
     name: Package iOS (.xcarchive / .ipa)
-    needs: build-web
-    runs-on: macos-latest
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_ios }}
+    needs: [build-web, build-macos]
+    runs-on: macos-15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5

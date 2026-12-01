@@ -10,6 +10,11 @@ on:
         description: 'Deployed StarRipple Server HTTPS URL (optional)'
         required: false
         default: ''
+      build_ios:
+        description: 'Also build iOS .xcarchive (requires macOS arm64 runner)'
+        type: boolean
+        required: false
+        default: false
   push:
     tags:
       - 'v*'
@@ -40,7 +45,7 @@ jobs:
           path: release/**/*Setup*.exe
 
   build-macos:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -71,7 +76,7 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
       - run: npm ci --legacy-peer-deps
       - run: npm run build
         env:
@@ -85,7 +90,9 @@ jobs:
           path: android/app/build/outputs/apk/**/*.apk
 
   build-ios:
-    runs-on: macos-latest
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_ios }}
+    needs: build-macos
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
